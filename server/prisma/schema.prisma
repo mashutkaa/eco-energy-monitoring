@@ -1,0 +1,128 @@
+// Схема БД для ЛР1 «Комп'ютерний еко-енергетичний менеджмент».
+// Наступні лабораторні (індикатори, заходи, екологія) додаються новими моделями
+// й міграціями, не змінюючи наявних таблиць.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Паспорт підприємства
+model Enterprise {
+  id            Int    @id @default(autoincrement())
+  fullName      String
+  shortName     String
+  edrpou        String
+  address       String
+  /// Код і назва виду діяльності за КВЕД
+  kved          String
+  employees     Int?
+  employeesYear Int?
+  /// Джерела інформації
+  sources       String
+  units         Unit[]
+}
+
+/// Таблиця «Підприємство» (рис. 1.1): структурні одиниці та їх ієрархія
+model Unit {
+  /// Код структурної одиниці
+  id           Int            @id @default(autoincrement())
+  name         String
+  type         UnitType
+  /// Код верхнього рівня (null відповідає 0)
+  parentId     Int?
+  parent       Unit?          @relation("UnitTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Unit[]         @relation("UnitTree")
+  enterpriseId Int
+  enterprise   Enterprise     @relation(fields: [enterpriseId], references: [id])
+  resources    UnitResource[]
+  consumption  Consumption[]
+
+  @@index([parentId])
+}
+
+/// Підприємство, Підрозділ, Будівля, Обладнання
+enum UnitType {
+  ENTERPRISE
+  DIVISION
+  BUILDING
+  EQUIPMENT
+}
+
+/// Довідник «Ресурс» (табл. 1.4)
+model Resource {
+  id          Int            @id @default(autoincrement())
+  /// Службовий код для бізнес-логіки (сезонність, підсумки, індикатори в ЛР2)
+  code        String?        @unique
+  name        String         @unique
+  /// Одиниці виміру: кВт·год, Гкал, м³, л, тис. грн
+  unit        String
+  kind        ResourceKind   @default(CONSUMPTION)
+  sortOrder   Int            @default(0)
+  tariffs     Tariff[]
+  units       UnitResource[]
+  consumption Consumption[]
+}
+
+/// CONSUMPTION - ресурс, що споживається; PRODUCTION - обсяги виробництва продукції (без тарифу)
+enum ResourceKind {
+  CONSUMPTION
+  PRODUCTION
+}
+
+/// Довідник «Тариф» (табл. 1.5)
+model Tariff {
+  id         Int      @id @default(autoincrement())
+  resourceId Int
+  resource   Resource @relation(fields: [resourceId], references: [id])
+  validFrom  DateTime @db.Date
+  validTo    DateTime @db.Date
+  /// Ціна, грн за одиницю ресурсу
+  price      Decimal  @db.Decimal(12, 4)
+
+  @@index([resourceId, validFrom])
+}
+
+/// Ресурси, які обліковує структурна одиниця, і межі генерації помісячних обсягів
+model UnitResource {
+  unitId     Int
+  resourceId Int
+  minMonthly Decimal  @db.Decimal(14, 3)
+  maxMonthly Decimal  @db.Decimal(14, 3)
+  unit       Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  resource   Resource @relation(fields: [resourceId], references: [id])
+
+  @@id([unitId, resourceId])
+}
+
+/// Таблиця «Споживання ресурсів» (табл. 1.6) у довгому форматі: один рядок на місяць
+model Consumption {
+  id         Int      @id @default(autoincrement())
+  unitId     Int
+  resourceId Int
+  year       Int
+  /// Місяць 1-12
+  month      Int
+  value      Decimal  @db.Decimal(14, 3)
+  /// Значення внесено або виправлено вручну
+  isManual   Boolean  @default(false)
+  updatedAt  DateTime @updatedAt
+  unit       Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  resource   Resource @relation(fields: [resourceId], references: [id])
+
+  @@unique([unitId, resourceId, year, month])
+  @@index([year])
+}
+
+/// Середня місячна температура довкілля (рядок табл. 1.7)
+model Temperature {
+  year  Int
+  month Int
+  value Decimal @db.Decimal(5, 1)
+
+  @@id([year, month])
+}

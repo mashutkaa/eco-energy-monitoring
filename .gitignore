@@ -1,0 +1,38 @@
+# Залежності
+node_modules/
+
+# Збірка
+dist/
+build/
+*.tsbuildinfo
+coverage/
+
+# Змінні середовища (шаблон server/.env.example лишається в репо)
+.env
+.env.*
+!.env.example
+
+# Логи
+*.log
+npm-debug.log*
+
+# Кеші
+.eslintcache
+.vite/
+.cache/
+
+# ОС
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Редактори
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Локальні налаштування Claude Code
+.claude/settings.local.json
+
+# Файл із завданням для Claude Code
+LR1-zavdannia-dlia-Claude-Code.md
