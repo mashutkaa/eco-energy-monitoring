@@ -1,7 +1,11 @@
 import 'dotenv/config';
-import type { UnitType } from '@prisma/client';
-import { generate } from '../src/services/generation.js';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Prisma, UnitType } from '@prisma/client';
 import { prisma } from '../src/prisma.js';
+
+const dataDir = resolve(dirname(fileURLToPath(import.meta.url)), 'data');
 
 const RESOURCES = [
   { code: 'ELECTRICITY', name: 'Електроенергія', unit: 'кВт·год', price: 8.2 },
@@ -59,7 +63,26 @@ const LIMITS: [number, string, number, number][] = [
   [8, 'LUBRICANTS', 34, 56],
 ];
 
+/**
+ * Значення, внесені вручну під час виконання ЛР1 (рис. 9-10 звіту): хлібопекарський цех, 2025 рік.
+ * [код одиниці, код ресурсу, рік, місяць]. У фікстурі вони вже є, тут лише позначаються isManual.
+ */
+const MANUAL: [number, string, number, number][] = [
+  [4, 'ELECTRICITY', 2025, 1],
+  [4, 'GAS', 2025, 2],
+  [4, 'PRODUCTION', 2025, 3],
+];
+
 const date = (s: string) => new Date(`${s}T00:00:00Z`);
+
+/** Рядки CSV-фікстури без коментарів і заголовка, поділені на клітинки. */
+function readData(name: string): string[][] {
+  return readFileSync(resolve(dataDir, name), 'utf8')
+    .split(/\r?\n/)
+    .filter((l) => l && !l.startsWith('#'))
+    .slice(1)
+    .map((l) => l.split(';'));
+}
 
 async function main() {
   console.log('Очищення таблиць...');
@@ -114,10 +137,32 @@ async function main() {
     data: LIMITS.map(([unitId, code, min, max]) => ({ unitId, resourceId: resIds.get(code)!, minMonthly: min, maxMonthly: max })),
   });
 
-  console.log('Генерація споживання за 2016-2025...');
-  const years = Array.from({ length: 10 }, (_, i) => 2016 + i);
-  const result = await generate({ years, overwriteManual: true });
-  console.log(`Готово: ${result.rows} помісячних значень для ${result.units} підрозділів, температура: ${result.temperatureMonths} міс.`);
+  // Первинна інформація за 2016-2025 береться з фікстури, а не генерується: так база
+  // після seed точно збігається з таблицями звіту ЛР1. Кнопка «Згенерувати дані» в застосунку
+  // працює окремо (детермінований генератор services/generation.ts).
+  console.log('Завантаження споживання за 2016-2025 з prisma/data...');
+  const manual = new Set(MANUAL.map(([u, code, y, m]) => `${u}|${resIds.get(code)}|${y}|${m}`));
+  const consumption: Prisma.ConsumptionCreateManyInput[] = [];
+  for (const [year, unitId, code, ...months] of readData('consumption-2016-2025.csv')) {
+    const resourceId = resIds.get(code);
+    if (resourceId == null) throw new Error(`Невідомий ресурс у фікстурі: ${code}`);
+    months.forEach((v, i) => {
+      if (v === '') return;
+      const key = `${unitId}|${resourceId}|${year}|${i + 1}`;
+      consumption.push({ unitId: Number(unitId), resourceId, year: Number(year), month: i + 1, value: v, isManual: manual.has(key) });
+    });
+  }
+  await prisma.consumption.createMany({ data: consumption });
+
+  const temperature: Prisma.TemperatureCreateManyInput[] = [];
+  for (const [year, ...months] of readData('temperature-2016-2025.csv')) {
+    months.forEach((v, i) => v !== '' && temperature.push({ year: Number(year), month: i + 1, value: v }));
+  }
+  await prisma.temperature.createMany({ data: temperature });
+
+  const units = new Set(consumption.map((c) => c.unitId)).size;
+  const manualCount = consumption.filter((c) => c.isManual).length;
+  console.log(`Готово: ${consumption.length} помісячних значень для ${units} підрозділів (${manualCount} внесено вручну), температура: ${temperature.length} міс.`);
 }
 
 main()

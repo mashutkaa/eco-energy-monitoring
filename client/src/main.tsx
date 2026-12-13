@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
-import { EnterprisePage } from './pages/EnterprisePage';
+import { EnterprisePage } from './pages/enterprise/EnterprisePage';
 import { ResourcesPage } from './pages/ResourcesPage';
-import { ConsumptionPage } from './pages/ConsumptionPage';
+import { ConsumptionPage } from './pages/consumption/ConsumptionPage';
 import './styles.css';
 
 const queryClient = new QueryClient({

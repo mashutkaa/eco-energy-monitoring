@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma.js';
+import { mulberry32, seedOf, TEMPERATURE_STREAM } from '../lib/random.js';
 import { allLeafIds, leafIdsOf } from './tree.js';
 
 /** Сезонний коефіцієнт для теплової енергії: січень ... грудень. Травень-вересень поза опалювальним сезоном. */
@@ -39,6 +40,11 @@ export interface GenerateResult {
 /**
  * Генерує помісячні обсяги для листових одиниць у межах [minMonthly, maxMonthly]
  * з урахуванням сезонності, а також температуру довкілля для всього підприємства.
+ *
+ * Генератор детермінований: seed залежить від (підрозділ, ресурс, рік), а для температури від року.
+ * Повторна генерація з тими самими межами дає ті самі числа. Випадкове число береться
+ * для кожного місяця, навіть пропущеного (ручне значення, нуль поза опалювальним сезоном),
+ * щоб пропуски не зсували послідовність для решти місяців.
  */
 export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   const years = [...new Set(opts.years)].sort();
@@ -70,10 +76,12 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
     const min = Number(link.minMonthly);
     const max = Number(link.maxMonthly);
     for (const year of years) {
+      const rnd = mulberry32(seedOf(link.unitId, link.resourceId, year));
       for (let m = 0; m < 12; m++) {
+        const r = rnd();
         if (manualKeys.has(`${link.unitId}|${link.resourceId}|${year}|${m + 1}`)) continue;
         const k = seasonCoef(link.resource.code, m);
-        const value = k === 0 ? 0 : roundFor(max * k, (min + Math.random() * (max - min)) * k);
+        const value = k === 0 ? 0 : roundFor(max * k, (min + r * (max - min)) * k);
         data.push({ unitId: link.unitId, resourceId: link.resourceId, year, month: m + 1, value });
       }
     }
@@ -87,9 +95,11 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   const tempKeys = new Set(existingTemp.map((t) => `${t.year}|${t.month}`));
   const temps: Prisma.TemperatureCreateManyInput[] = [];
   for (const year of years) {
+    const rnd = mulberry32(seedOf(TEMPERATURE_STREAM, year));
     for (let m = 0; m < 12; m++) {
+      const r = rnd();
       if (tempKeys.has(`${year}|${m + 1}`)) continue;
-      const value = Math.round((DNIPRO_TEMP[m] + (Math.random() * 3 - 1.5)) * 10) / 10;
+      const value = Math.round((DNIPRO_TEMP[m] + (r * 3 - 1.5)) * 10) / 10;
       temps.push({ year, month: m + 1, value });
     }
   }

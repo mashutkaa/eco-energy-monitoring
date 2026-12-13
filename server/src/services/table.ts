@@ -1,4 +1,4 @@
-import type { Resource, Tariff } from '@prisma/client';
+import { Prisma, type Resource, type Tariff } from '@prisma/client';
 import { prisma } from '../prisma.js';
 import { notFound } from '../lib/http.js';
 import { leafIdsOf } from './tree.js';
@@ -45,11 +45,28 @@ interface Aggregate {
   manual: boolean[];
 }
 
-/** Помісячні суми обсягів по всіх листових одиницях для кожного ресурсу. */
+/** Рядок агрегату з бази: сума обсягів ресурсу за місяць по листових одиницях. */
+interface MonthSum {
+  resourceId: number;
+  month: number;
+  total: Prisma.Decimal;
+  manual: boolean;
+}
+
+/**
+ * Помісячні суми обсягів по всіх листових одиницях для кожного ресурсу.
+ * Підсумовує PostgreSQL (GROUP BY), тож із бази приходить не більше 12 рядків на ресурс,
+ * скільки б підрозділів не було в піддереві.
+ */
 async function aggregate(leafIds: number[], year: number) {
   const [links, rows] = await Promise.all([
     prisma.unitResource.findMany({ where: { unitId: { in: leafIds } }, select: { resourceId: true } }),
-    prisma.consumption.findMany({ where: { unitId: { in: leafIds }, year } }),
+    prisma.$queryRaw<MonthSum[]>(Prisma.sql`
+      SELECT "resourceId", month, SUM(value) AS total, BOOL_OR("isManual") AS manual
+      FROM "Consumption"
+      WHERE "unitId" IN (${Prisma.join(leafIds)}) AND year = ${year}
+      GROUP BY "resourceId", month
+    `),
   ]);
   const resourceIds = new Set<number>([...links.map((l) => l.resourceId), ...rows.map((r) => r.resourceId)]);
   const resources = await prisma.resource.findMany({
@@ -64,9 +81,8 @@ async function aggregate(leafIds: number[], year: number) {
   }
   for (const row of rows) {
     const a = byId.get(row.resourceId)!;
-    const i = row.month - 1;
-    a.months[i] = (a.months[i] ?? 0) + Number(row.value);
-    if (row.isManual) a.manual[i] = true;
+    a.months[row.month - 1] = Number(row.total);
+    a.manual[row.month - 1] = row.manual;
   }
   return { list: [...byId.values()], hasData: rows.length > 0, tracked: new Set(links.map((l) => l.resourceId)) };
 }
