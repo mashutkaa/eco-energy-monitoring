@@ -6,6 +6,7 @@ import { Layout } from './components/Layout';
 import { EnterprisePage } from './pages/enterprise/EnterprisePage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { ConsumptionPage } from './pages/consumption/ConsumptionPage';
+import { IndicatorsPage } from './pages/indicators/IndicatorsPage';
 import './styles.css';
 
 const queryClient = new QueryClient({
@@ -22,6 +23,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/enterprise" element={<EnterprisePage />} />
             <Route path="/resources" element={<ResourcesPage />} />
             <Route path="/consumption" element={<ConsumptionPage />} />
+            <Route path="/indicators" element={<IndicatorsPage />} />
             <Route path="*" element={<Navigate to="/consumption" replace />} />
           </Route>
         </Routes>

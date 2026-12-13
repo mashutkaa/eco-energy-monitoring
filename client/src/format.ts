@@ -60,3 +60,19 @@ export const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+
+const dateTimeFmt = new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+export const fmtDateTime = (iso: string) => dateTimeFmt.format(new Date(iso));
+
+/** Знаки після коми для ряду значень: однакові в межах рядка, залежно від найбільшого значення. */
+export function digitsFor(values: (number | null)[]): number {
+  const max = Math.max(0, ...values.map((v) => Math.abs(v ?? 0)));
+  if (max >= 1000) return 0;
+  if (max >= 100) return 1;
+  if (max >= 1) return 2;
+  if (max >= 0.01) return 4;
+  return 6;
+}
+
+/** Назва місяця з малої літери (1-й місяць має індекс 0). */
+export const monthLower = (i: number) => MONTHS_LONG[i].toLowerCase();

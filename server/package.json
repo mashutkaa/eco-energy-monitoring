@@ -14,7 +14,8 @@
     "db:reset": "prisma migrate reset --force --skip-seed && tsx prisma/seed.ts",
     "db:erd": "tsx scripts/erd.ts",
     "report:export": "tsx scripts/export-report.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test": "vitest run"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
@@ -27,6 +28,7 @@
     "@types/node": "^22.10.0",
     "prisma": "^6.1.0",
     "tsx": "^4.19.2",
-    "typescript": "~5.7.2"
+    "typescript": "~5.7.2",
+    "vitest": "^3.2.7"
   }
 }

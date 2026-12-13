@@ -29,3 +29,7 @@ export function seedOf(...parts: number[]): number {
 
 /** Окремий потік для температури, щоб її seed не збігався з seed споживання. */
 export const TEMPERATURE_STREAM = 9001;
+
+/** Потоки ЛР2: загальні витрати і температура в приміщенні мають власні seed. */
+export const EXPENSES_STREAM = 9002;
+export const INDOOR_STREAM = 9003;

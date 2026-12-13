@@ -11,7 +11,7 @@ export interface TableRow {
   code: string | null;
   name: string;
   unit: string;
-  kind: 'CONSUMPTION' | 'PRODUCTION' | 'TEMPERATURE';
+  kind: 'CONSUMPTION' | 'PRODUCTION' | 'GENERATION' | 'TEMPERATURE';
   months: (number | null)[];
   total: number | null;
   manual: boolean[];
@@ -113,7 +113,8 @@ export async function buildTable(unitId: number, year: number, mode: Mode): Prom
   const { list, hasData } = await aggregate(leafIds, year);
 
   const rows: TableRow[] = list.map((a) => {
-    const isCost = mode === 'cost' && a.resource.kind === 'CONSUMPTION';
+    // Для власної генерації витрати - собівартість виробленої енергії (тариф ресурсу виду GENERATION)
+    const isCost = mode === 'cost' && a.resource.kind !== 'PRODUCTION';
     const { months, noTariff } = isCost
       ? costMonths(a, year)
       : { months: a.months.map((v) => (v == null ? null : round(v))), noTariff: Array(12).fill(false) };
@@ -182,7 +183,7 @@ export async function buildSummary(unitId: number, year: number): Promise<{ year
     if (!agg.hasData) return null;
     let s = 0;
     for (const a of agg.list) {
-      if (a.resource.kind !== 'CONSUMPTION') continue;
+      if (a.resource.kind === 'PRODUCTION') continue;
       s += sumOrNull(costMonths(a, y).months) ?? 0;
     }
     return round(s, 2);

@@ -2,77 +2,12 @@ import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Prisma, UnitType } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../src/prisma.js';
+import { calculate } from '../src/services/indicators/calculate.js';
+import { BREAKS, GENERATION_TARIFFS, LIMITS, MANUAL_LR1, PERIODS, RESOURCES, UNITS } from '../src/services/reference.js';
 
 const dataDir = resolve(dirname(fileURLToPath(import.meta.url)), 'data');
-
-const RESOURCES = [
-  { code: 'ELECTRICITY', name: 'Електроенергія', unit: 'кВт·год', price: 8.2 },
-  { code: 'HEAT', name: 'Теплова енергія', unit: 'Гкал', price: 3400 },
-  { code: 'GAS', name: 'Природний газ', unit: 'м³', price: 19.5 },
-  { code: 'COLD_WATER', name: 'Холодна вода', unit: 'м³', price: 36 },
-  { code: 'SEWAGE', name: 'Водовідведення', unit: 'м³', price: 30 },
-  { code: 'DIESEL', name: 'Дизельне паливо', unit: 'л', price: 56 },
-  { code: 'PETROL', name: 'Бензин', unit: 'л', price: 58 },
-  { code: 'LUBRICANTS', name: 'Мастильні матеріали', unit: 'л', price: 180 },
-  { code: 'SOLID_WASTE', name: 'Тверді побутові відходи', unit: 'м³', price: 520 },
-  { code: 'PRODUCTION', name: 'Обсяги виробництва продукції', unit: 'тис. грн', price: null },
-] as const;
-
-/** Періоди дії тарифів і коефіцієнт відносно останнього періоду (умовні значення). */
-const PERIODS = [
-  { from: '2016-01-01', to: '2018-12-31', k: 0.4 },
-  { from: '2019-01-01', to: '2021-12-31', k: 0.55 },
-  { from: '2022-01-01', to: '2023-12-31', k: 0.86 },
-  { from: '2024-01-01', to: '2026-12-31', k: 1 },
-];
-
-const UNITS: { id: number; name: string; type: UnitType; parentId: number | null }[] = [
-  { id: 1, name: 'ТОВ «Дніпровський хлібокомбінат №5»', type: 'ENTERPRISE', parentId: null },
-  { id: 2, name: 'Адміністративно-побутовий корпус', type: 'DIVISION', parentId: 1 },
-  { id: 3, name: 'Виробництво', type: 'DIVISION', parentId: 1 },
-  { id: 4, name: 'Хлібопекарський цех', type: 'DIVISION', parentId: 3 },
-  { id: 5, name: 'Склад борошна і сировини', type: 'DIVISION', parentId: 3 },
-  { id: 6, name: 'Відділ збуту', type: 'DIVISION', parentId: 1 },
-  { id: 7, name: 'Експедиція', type: 'DIVISION', parentId: 6 },
-  { id: 8, name: 'Автогараж', type: 'DIVISION', parentId: 6 },
-];
-
-/** Межі генерації на місяць: [код одиниці, код ресурсу, мін, макс]. Для тепла - межі січня. */
-const LIMITS: [number, string, number, number][] = [
-  [2, 'ELECTRICITY', 3150, 5250],
-  [2, 'HEAT', 40, 66],
-  [2, 'COLD_WATER', 270, 450],
-  [2, 'SEWAGE', 276, 460],
-  [2, 'SOLID_WASTE', 6, 10],
-  [4, 'ELECTRICITY', 19530, 32550],
-  [4, 'GAS', 28500, 47500],
-  [4, 'COLD_WATER', 630, 1050],
-  [4, 'SEWAGE', 587, 978],
-  [4, 'SOLID_WASTE', 13, 22],
-  [4, 'PRODUCTION', 4875, 8125],
-  [5, 'ELECTRICITY', 2205, 3675],
-  [5, 'HEAT', 14, 24],
-  [7, 'ELECTRICITY', 2835, 4725],
-  [7, 'HEAT', 18, 30],
-  [7, 'SOLID_WASTE', 5, 8],
-  [8, 'ELECTRICITY', 3780, 6300],
-  [8, 'DIESEL', 2400, 4000],
-  [8, 'PETROL', 450, 750],
-  [8, 'LUBRICANTS', 34, 56],
-];
-
-/**
- * Значення, внесені вручну під час виконання ЛР1 (рис. 9-10 звіту): хлібопекарський цех, 2025 рік.
- * [код одиниці, код ресурсу, рік, місяць]. У фікстурі вони вже є, тут лише позначаються isManual.
- */
-const MANUAL: [number, string, number, number][] = [
-  [4, 'ELECTRICITY', 2025, 1],
-  [4, 'GAS', 2025, 2],
-  [4, 'PRODUCTION', 2025, 3],
-];
-
 const date = (s: string) => new Date(`${s}T00:00:00Z`);
 
 /** Рядки CSV-фікстури без коментарів і заголовка, поділені на клітинки. */
@@ -84,10 +19,20 @@ function readData(name: string): string[][] {
     .map((l) => l.split(';'));
 }
 
+/** Помісячні значення з широкого формату (year;unitId;m1..m12) у довгий; порожні клітинки пропускаються. */
+function readMonthly(name: string) {
+  const out: { year: number; unitId: number; month: number; value: string }[] = [];
+  for (const [year, unitId, ...months] of readData(name)) {
+    months.forEach((v, i) => v !== '' && out.push({ year: Number(year), unitId: Number(unitId), month: i + 1, value: v }));
+  }
+  return out;
+}
+
 async function main() {
   console.log('Очищення таблиць...');
   await prisma.$executeRawUnsafe(
-    'TRUNCATE "Consumption", "UnitResource", "Tariff", "Temperature", "Unit", "Resource", "Enterprise" RESTART IDENTITY CASCADE',
+    `TRUNCATE "IndicatorResult", "Co2Emission", "IndoorTemperature", "UnitExpenses", "WorkingDays",
+      "Consumption", "UnitResource", "Tariff", "Temperature", "Unit", "Resource", "Enterprise" RESTART IDENTITY CASCADE`,
   );
 
   const enterprise = await prisma.enterprise.create({
@@ -109,48 +54,48 @@ async function main() {
   }
   await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('"Unit"', 'id'), (SELECT MAX(id) FROM "Unit"))`);
 
+  // Ресурси створюються в порядку RESOURCES: id = позиція + 1 (на це спирається scripts/make-lr2-data.ts)
   const resIds = new Map<string, number>();
-  for (const [i, r] of RESOURCES.entries()) {
+  for (const r of RESOURCES) {
     const created = await prisma.resource.create({
-      data: {
-        code: r.code,
-        name: r.name,
-        unit: r.unit,
-        kind: r.code === 'PRODUCTION' ? 'PRODUCTION' : 'CONSUMPTION',
-        sortOrder: (i + 1) * 10,
-      },
+      data: { code: r.code, name: r.name, unit: r.unit, kind: r.kind, sortOrder: r.sortOrder, energyKwhFactor: r.kwh, co2Factor: r.co2 },
     });
     resIds.set(r.code, created.id);
     if (r.price != null) {
       await prisma.tariff.createMany({
-        data: PERIODS.map((p) => ({
-          resourceId: created.id,
-          validFrom: date(p.from),
-          validTo: date(p.to),
-          price: Math.round(r.price * p.k * 100) / 100,
-        })),
+        data: PERIODS.map((p) => ({ resourceId: created.id, validFrom: date(p.from), validTo: date(p.to), price: Math.round(r.price! * p.k * 100) / 100 })),
       });
     }
   }
-
-  await prisma.unitResource.createMany({
-    data: LIMITS.map(([unitId, code, min, max]) => ({ unitId, resourceId: resIds.get(code)!, minMonthly: min, maxMonthly: max })),
+  await prisma.tariff.createMany({
+    data: GENERATION_TARIFFS.map((t) => ({ resourceId: resIds.get(t.code)!, validFrom: date(t.from), validTo: date(t.to), price: t.price })),
   });
 
-  // Первинна інформація за 2016-2025 береться з фікстури, а не генерується: так база
-  // після seed точно збігається з таблицями звіту ЛР1. Кнопка «Згенерувати дані» в застосунку
-  // працює окремо (детермінований генератор services/generation.ts).
-  console.log('Завантаження споживання за 2016-2025 з prisma/data...');
-  const manual = new Set(MANUAL.map(([u, code, y, m]) => `${u}|${resIds.get(code)}|${y}|${m}`));
+  await prisma.unitResource.createMany({
+    data: LIMITS.map(([unitId, code, min, max, from]) => ({
+      unitId,
+      resourceId: resIds.get(code)!,
+      minMonthly: min,
+      maxMonthly: max,
+      activeFrom: from ? date(from) : null,
+    })),
+  });
+
+  // Первинна інформація береться з файлів prisma/data, а не генерується: так база після seed
+  // точно збігається з таблицями звітів. Кнопка «Згенерувати дані» працює окремо (services/generation.ts).
+  console.log('Завантаження даних з prisma/data...');
+  const manual = new Set(MANUAL_LR1.map(([u, code, y, m]) => `${u}|${resIds.get(code)}|${y}|${m}`));
   const consumption: Prisma.ConsumptionCreateManyInput[] = [];
-  for (const [year, unitId, code, ...months] of readData('consumption-2016-2025.csv')) {
-    const resourceId = resIds.get(code);
-    if (resourceId == null) throw new Error(`Невідомий ресурс у фікстурі: ${code}`);
-    months.forEach((v, i) => {
-      if (v === '') return;
-      const key = `${unitId}|${resourceId}|${year}|${i + 1}`;
-      consumption.push({ unitId: Number(unitId), resourceId, year: Number(year), month: i + 1, value: v, isManual: manual.has(key) });
-    });
+  for (const file of ['consumption-2016-2025.csv', 'generation-2023-2025.csv']) {
+    for (const [year, unitId, code, ...months] of readData(file)) {
+      const resourceId = resIds.get(code);
+      if (resourceId == null) throw new Error(`Невідомий ресурс у ${file}: ${code}`);
+      months.forEach((v, i) => {
+        if (v === '') return;
+        const isManual = manual.has(`${unitId}|${resourceId}|${year}|${i + 1}`);
+        consumption.push({ unitId: Number(unitId), resourceId, year: Number(year), month: i + 1, value: v, isManual });
+      });
+    }
   }
   await prisma.consumption.createMany({ data: consumption });
 
@@ -160,9 +105,26 @@ async function main() {
   }
   await prisma.temperature.createMany({ data: temperature });
 
-  const units = new Set(consumption.map((c) => c.unitId)).size;
+  // ЛР2: відпрацьовані дні (перерви позначено як внесені вручну, щоб генерація їх не перезаписала),
+  // загальні витрати і температура в приміщенні
+  const isBreak = (d: { unitId: number; year: number; month: number }) =>
+    BREAKS.some((b) => b.unitId === d.unitId && b.year === d.year && b.month === d.month);
+  const days = readMonthly('working-days-2016-2025.csv');
+  await prisma.workingDays.createMany({ data: days.map(({ value, ...d }) => ({ ...d, days: Number(value), isManual: isBreak(d) })) });
+  const expenses = readMonthly('expenses-2016-2025.csv');
+  await prisma.unitExpenses.createMany({ data: expenses.map(({ value, ...e }) => ({ ...e, amount: value })) });
+  const indoor = readMonthly('indoor-temperature-2016-2025.csv');
+  await prisma.indoorTemperature.createMany({ data: indoor });
+
   const manualCount = consumption.filter((c) => c.isManual).length;
-  console.log(`Готово: ${consumption.length} помісячних значень для ${units} підрозділів (${manualCount} внесено вручну), температура: ${temperature.length} міс.`);
+  console.log(
+    `Споживання: ${consumption.length} помісячних значень (${manualCount} внесено вручну), температура: ${temperature.length} міс., ` +
+      `відпрацьовані дні: ${days.length}, витрати: ${expenses.length}, температура в приміщенні: ${indoor.length}.`,
+  );
+
+  console.log('Розрахунок енергетичних індикаторів...');
+  const result = await calculate();
+  console.log(`Готово: ${result.indicators} значень індикаторів, ${result.co2} записів викидів CO2.`);
 }
 
 main()

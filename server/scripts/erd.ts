@@ -112,12 +112,19 @@ const preset: Record<string, [number, number]> = {
   Resource: [3, 0],
   Tariff: [3, 1],
   ResourceKind: [3, 2],
+  // ЛР2: вхідні дані підрозділів під довідниками, результати розрахунку праворуч
+  WorkSchedule: [1, 2],
+  WorkingDays: [0, 2],
+  UnitExpenses: [0, 3],
+  IndoorTemperature: [2, 2],
+  IndicatorResult: [4, 0],
+  Co2Emission: [4, 1],
 };
 const columns: string[][] = [];
-let extraCol = 4;
+let extraCol = 5;
 for (const b of blocks) {
+  if (!preset[b.name]) while ((columns[extraCol]?.filter(Boolean).length ?? 0) >= 3) extraCol++;
   const [c, r] = preset[b.name] ?? [extraCol, 99];
-  if (!preset[b.name] && (columns[extraCol]?.length ?? 0) >= 3) extraCol++;
   (columns[c] ??= [])[r === 99 ? columns[c].length : r] = b.name;
 }
 const height = (b: Block) => HEAD + ROW * (b.kind === 'enum' ? b.values.length : b.fields.length) + 8;

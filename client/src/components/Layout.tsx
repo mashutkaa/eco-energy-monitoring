@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, Coins, Table2, Zap } from 'lucide-react';
+import { Building2, Coins, Gauge, Table2, Zap } from 'lucide-react';
 import { api } from '../api';
 import { ICON, Skeleton } from './ui';
 
@@ -8,6 +8,7 @@ const NAV = [
   { to: '/enterprise', label: 'Підприємство', icon: Building2 },
   { to: '/resources', label: 'Ресурси і тарифи', icon: Coins },
   { to: '/consumption', label: 'Споживання', icon: Table2 },
+  { to: '/indicators', label: 'Індикатори', icon: Gauge },
 ];
 
 export function Layout() {

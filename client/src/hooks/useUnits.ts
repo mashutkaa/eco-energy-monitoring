@@ -28,10 +28,13 @@ export function unitOptions(tree: TreeNode[]) {
   }));
 }
 
-/** Після зміни структури або меж оновлюються всі залежні від них дані. */
+/** Після зміни структури, меж або споживання оновлюються всі залежні дані, зокрема стан розрахунку індикаторів. */
 export function invalidateConsumption(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['table'] });
   qc.invalidateQueries({ queryKey: ['summary'] });
+  qc.invalidateQueries({ queryKey: ['calc-state'] });
+  qc.invalidateQueries({ queryKey: ['input-units'] });
+  qc.invalidateQueries({ queryKey: ['series'] });
 }
 
 /** Структурні одиниці підприємства і похідні від них дерево, корінь та листові підрозділи. */

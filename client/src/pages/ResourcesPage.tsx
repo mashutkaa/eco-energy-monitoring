@@ -1,21 +1,26 @@
 import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { Coins, Plus, Trash2 } from 'lucide-react';
+import { Coins, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { api, errorText, type Resource, type ResourceKind, type Tariff } from '../api';
-import { fmtDate, fmtMoney, parseNum, todayIso } from '../format';
+import { fmtDate, fmtMoney, fmtNum, parseNum, todayIso } from '../format';
 import { Button, Card, CardHeader, EmptyState, ErrorState, FormError, PageHeader, Skeleton } from '../components/ui';
 
 export function ResourcesPage() {
   const resources = useQuery({ queryKey: ['resources'], queryFn: api.resources });
-  const [selected, setSelected] = useState<number | null>(null);
-  const tariffable = (resources.data ?? []).filter((r) => r.kind === 'CONSUMPTION');
+  // Обраний ресурс у тарифах зберігається в адресі (?resource=), щоб стан можна було відкрити посиланням
+  const [params, setParams] = useSearchParams();
+  const selected = Number(params.get('resource')) || null;
+  const setSelected = (id: number) => setParams({ resource: String(id) }, { replace: true });
+  // Тариф власної генерації - собівартість виробленої енергії
+  const tariffable = (resources.data ?? []).filter((r) => r.kind !== 'PRODUCTION');
   const resourceId = selected != null && tariffable.some((r) => r.id === selected) ? selected : (tariffable[0]?.id ?? null);
 
   return (
     <div className="page">
       <PageHeader
         title="Ресурси і тарифи"
-        sub="Довідники ресурсів і тарифів з періодом дії. Витрати рахуються за тарифом, чинним на 1-ше число місяця споживання."
+        sub="Довідники ресурсів, коефіцієнтів переведення в кВт·год і викидів CO2, тарифів з періодом дії. Витрати рахуються за тарифом, чинним на 1-ше число місяця."
       />
       <div className="split">
         <ResourcesCard query={resources} />
@@ -40,6 +45,57 @@ function ResourcesCard({ query }: { query: UseQueryResult<Resource[]> }) {
       qc.invalidateQueries({ queryKey: ['unit-resources'] });
     },
   });
+  const [editing, setEditing] = useState(false);
+  const [factors, setFactors] = useState<Record<string, string>>({});
+  const factorChanges = (query.data ?? []).flatMap((r) => {
+    const next = { ...r };
+    let changed = false;
+    let bad = false;
+    for (const key of ['energyKwhFactor', 'co2Factor'] as const) {
+      const raw = factors[`${r.id}|${key}`];
+      if (raw === undefined) continue;
+      const v = raw.trim() === '' ? null : parseNum(raw);
+      if (raw.trim() !== '' && (v == null || v < 0)) bad = true;
+      else if (v !== r[key]) {
+        next[key] = v;
+        changed = true;
+      }
+    }
+    return bad ? [{ ...next, bad: true }] : changed ? [{ ...next, bad: false }] : [];
+  });
+  const invalidFactors = factorChanges.filter((c) => c.bad).length;
+  const saveFactors = useMutation({
+    mutationFn: async () => {
+      for (const r of factorChanges) await api.updateResource(r);
+    },
+    onSuccess: () => {
+      setEditing(false);
+      setFactors({});
+      qc.invalidateQueries({ queryKey: ['resources'] });
+      qc.invalidateQueries({ queryKey: ['calc-state'] });
+    },
+  });
+  const factorCell = (r: Resource, key: 'energyKwhFactor' | 'co2Factor', label: string) => {
+    if (!editing) return <td className="right">{r[key] == null ? <span className="cell-empty">не враховується</span> : fmtNum(r[key], 3)}</td>;
+    const k = `${r.id}|${key}`;
+    const raw = factors[k] ?? (r[key] == null ? '' : String(r[key]).replace('.', ','));
+    const v = parseNum(raw);
+    const bad = raw.trim() !== '' && (v == null || v < 0);
+    return (
+      <td className="right">
+        <input
+          className={['cell-input', factors[k] !== undefined && 'changed', bad && 'invalid'].filter(Boolean).join(' ')}
+          inputMode="decimal"
+          value={raw}
+          placeholder="немає"
+          aria-label={`${r.name}: ${label}`}
+          aria-invalid={bad || undefined}
+          onChange={(e) => setFactors((f) => ({ ...f, [k]: e.target.value }))}
+        />
+      </td>
+    );
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !unit.trim()) return;
@@ -47,8 +103,39 @@ function ResourcesCard({ query }: { query: UseQueryResult<Resource[]> }) {
   };
 
   return (
-    <Card className="split-narrow">
-      <CardHeader title="Ресурси" aside={<span className="caption">Таблиця «Ресурс»</span>} />
+    <Card className="split-resources">
+      <CardHeader
+        title="Ресурси"
+        sub="Коефіцієнти: кВт·год і кг CO2 на одиницю ресурсу (ЛР2)"
+        aside={
+          editing ? (
+            <div className="edit-bar-actions">
+              <Button size="sm" onClick={() => (setEditing(false), setFactors({}), saveFactors.reset())} disabled={saveFactors.isPending}>
+                Скасувати
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={Save}
+                loading={saveFactors.isPending}
+                disabled={!factorChanges.length || invalidFactors > 0}
+                onClick={() => saveFactors.mutate()}
+              >
+                Зберегти
+              </Button>
+            </div>
+          ) : (
+            <Button size="sm" icon={Pencil} disabled={!query.data} onClick={() => setEditing(true)}>
+              Коефіцієнти
+            </Button>
+          )
+        }
+      />
+      {saveFactors.isError && (
+        <div className="card-body">
+          <FormError message={errorText(saveFactors.error)} />
+        </div>
+      )}
       {query.isError ? (
         <ErrorState message={errorText(query.error)} onRetry={() => query.refetch()} />
       ) : (
@@ -59,6 +146,8 @@ function ResourcesCard({ query }: { query: UseQueryResult<Resource[]> }) {
                 <th>Код</th>
                 <th>Назва</th>
                 <th>Одиниці</th>
+                <th className="right">кВт·год на од.</th>
+                <th className="right">кг CO2 на од.</th>
               </tr>
             </thead>
             <tbody>
@@ -74,6 +163,12 @@ function ResourcesCard({ query }: { query: UseQueryResult<Resource[]> }) {
                       <td>
                         <Skeleton width={50} />
                       </td>
+                      <td>
+                        <Skeleton width={50} />
+                      </td>
+                      <td>
+                        <Skeleton width={50} />
+                      </td>
                     </tr>
                   ))
                 : query.data.map((r) => (
@@ -82,8 +177,17 @@ function ResourcesCard({ query }: { query: UseQueryResult<Resource[]> }) {
                       <td className="strong wrap">
                         {r.name}
                         {r.kind === 'PRODUCTION' && <span className="cell-note">без тарифу</span>}
+                        {r.kind === 'GENERATION' && <span className="cell-note">власна генерація</span>}
                       </td>
                       <td className="muted">{r.unit}</td>
+                      {r.kind === 'PRODUCTION' ? (
+                        <td colSpan={2} />
+                      ) : (
+                        <>
+                          {factorCell(r, 'energyKwhFactor', 'кВт·год на одиницю')}
+                          {factorCell(r, 'co2Factor', 'кг CO2 на одиницю')}
+                        </>
+                      )}
                     </tr>
                   ))}
             </tbody>
@@ -104,6 +208,7 @@ function ResourcesCard({ query }: { query: UseQueryResult<Resource[]> }) {
           <select className="input" value={kind} onChange={(e) => setKind(e.target.value as ResourceKind)}>
             <option value="CONSUMPTION">Споживаний ресурс</option>
             <option value="PRODUCTION">Обсяги виробництва</option>
+            <option value="GENERATION">Власна генерація</option>
           </select>
         </label>
         <Button type="submit" variant="primary" icon={Plus} loading={create.isPending} disabled={!name.trim() || !unit.trim()}>
@@ -148,6 +253,7 @@ function TariffsCard({
     qc.invalidateQueries({ queryKey: ['tariffs', resourceId] });
     qc.invalidateQueries({ queryKey: ['table'] });
     qc.invalidateQueries({ queryKey: ['summary'] });
+    qc.invalidateQueries({ queryKey: ['calc-state'] });
   };
   const create = useMutation({
     mutationFn: api.createTariff,
@@ -161,6 +267,7 @@ function TariffsCard({
   const remove = useMutation({ mutationFn: api.deleteTariff, onSuccess: onChanged });
 
   const per = resource ? `грн/${resource.unit}` : 'грн';
+  const isGeneration = resource?.kind === 'GENERATION';
   const today = todayIso();
 
   const submit = (e: FormEvent) => {
@@ -178,9 +285,9 @@ function TariffsCard({
   };
 
   return (
-    <Card className="split-wide">
+    <Card className="split-tariffs">
       <CardHeader
-        title="Тарифи"
+        title={isGeneration ? 'Тарифи (собівартість)' : 'Тарифи'}
         aside={
           <label className="inline-field">
             Ресурс

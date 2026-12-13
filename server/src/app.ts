@@ -2,6 +2,8 @@ import express from 'express';
 import { errorHandler } from './lib/http.js';
 import { consumptionRouter } from './routes/consumption.js';
 import { enterpriseRouter } from './routes/enterprise.js';
+import { indicatorsRouter } from './routes/indicators.js';
+import { inputsRouter } from './routes/inputs.js';
 import { resourcesRouter } from './routes/resources.js';
 import { tariffsRouter } from './routes/tariffs.js';
 import { unitsRouter } from './routes/units.js';
@@ -18,6 +20,8 @@ export function createApp() {
   app.use('/api/resources', resourcesRouter);
   app.use('/api/tariffs', tariffsRouter);
   app.use('/api/consumption', consumptionRouter);
+  app.use('/api/indicators', indicatorsRouter);
+  app.use('/api/inputs', inputsRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Маршрут API не знайдено' });
   });
