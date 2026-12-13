@@ -16,6 +16,7 @@
     "db:reset": "npm run db:reset -w server",
     "db:erd": "npm run db:erd -w server",
     "report:export": "npm run report:export -w server",
+    "report:save": "npm run report:save -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
     "lint": "eslint .",
     "test": "npm test -w server"

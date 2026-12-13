@@ -7,6 +7,8 @@ import { EnterprisePage } from './pages/enterprise/EnterprisePage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { ConsumptionPage } from './pages/consumption/ConsumptionPage';
 import { IndicatorsPage } from './pages/indicators/IndicatorsPage';
+import { ChartsPage } from './pages/charts/ChartsPage';
+import { ReportPage } from './pages/report/ReportPage';
 import './styles.css';
 
 const queryClient = new QueryClient({
@@ -24,6 +26,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/resources" element={<ResourcesPage />} />
             <Route path="/consumption" element={<ConsumptionPage />} />
             <Route path="/indicators" element={<IndicatorsPage />} />
+            <Route path="/charts" element={<ChartsPage />} />
+            <Route path="/report" element={<ReportPage />} />
             <Route path="*" element={<Navigate to="/consumption" replace />} />
           </Route>
         </Routes>

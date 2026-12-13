@@ -14,12 +14,15 @@
     "db:reset": "prisma migrate reset --force --skip-seed && tsx prisma/seed.ts",
     "db:erd": "tsx scripts/erd.ts",
     "report:export": "tsx scripts/export-report.ts",
+    "report:save": "tsx scripts/save-lr3-report.ts",
     "postinstall": "prisma generate",
     "test": "vitest run"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
+    "docx": "^9.16.2",
     "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
     "express": "^5.1.0",
     "zod": "^3.24.1"
   },

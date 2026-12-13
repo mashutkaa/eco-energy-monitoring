@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../src/prisma.js';
 import { calculate } from '../src/services/indicators/calculate.js';
+import { loadLr3Report, readLr3Report } from '../src/services/lr3Report.js';
 import { BREAKS, GENERATION_TARIFFS, LIMITS, MANUAL_LR1, PERIODS, RESOURCES, UNITS } from '../src/services/reference.js';
 
 const dataDir = resolve(dirname(fileURLToPath(import.meta.url)), 'data');
@@ -31,7 +32,7 @@ function readMonthly(name: string) {
 async function main() {
   console.log('Очищення таблиць...');
   await prisma.$executeRawUnsafe(
-    `TRUNCATE "IndicatorResult", "Co2Emission", "IndoorTemperature", "UnitExpenses", "WorkingDays",
+    `TRUNCATE "ReportFigure", "Report", "ExpertComment", "SavedChart", "IndicatorResult", "Co2Emission", "IndoorTemperature", "UnitExpenses", "WorkingDays",
       "Consumption", "UnitResource", "Tariff", "Temperature", "Unit", "Resource", "Enterprise" RESTART IDENTITY CASCADE`,
   );
 
@@ -125,6 +126,10 @@ async function main() {
   console.log('Розрахунок енергетичних індикаторів...');
   const result = await calculate();
   console.log(`Готово: ${result.indicators} значень індикаторів, ${result.co2} записів викидів CO2.`);
+
+  console.log('Демо-звіт ЛР3 з prisma/data/lr3-report.json...');
+  const lr3 = await loadLr3Report(prisma, readLr3Report(resolve(dataDir, 'lr3-report.json')));
+  console.log(`Збережені графіки: ${lr3.charts}, експертні коментарі: ${lr3.comments}, звіти: ${lr3.reports}.`);
 }
 
 main()

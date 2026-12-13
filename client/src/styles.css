@@ -24,6 +24,19 @@
   --radius: 8px;
   --radius-card: 10px;
   --control-h: 40px;
+  /* Ряди графіків (ЛР3): приглушені тони в гамі застосунку */
+  --chart-1: #2e6a4f;
+  --chart-2: #c98b4e;
+  --chart-3: #4f7ca8;
+  --chart-4: #a8574a;
+  --chart-5: #7a6aa8;
+  --chart-6: #5f9a8a;
+  --chart-7: #b8a04a;
+  --chart-8: #8a6a4f;
+  --chart-9: #6d8a3f;
+  --chart-10: #9a5f86;
+  --chart-11: #3f6f7a;
+  --chart-12: #c07a6a;
   color-scheme: light;
 }
 
@@ -1021,4 +1034,225 @@ td.right .sk {
 }
 .cell-inactive {
   color: var(--faint);
+}
+
+/* ---------- Графіки і звіт (ЛР3) ---------- */
+
+.chart-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 20px 16px;
+}
+.chart {
+  width: 100%;
+}
+.chart-wrap.is-fetching {
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.expert-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 20px 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--manual-border);
+  border-radius: var(--radius);
+  background: var(--manual-bg);
+  color: var(--manual-text);
+  font-size: 13px;
+  min-height: 40px;
+}
+.card-notice {
+  margin: 0 20px 8px;
+  font-size: 13px;
+  color: var(--accent-ink);
+}
+.point-editor {
+  margin: 0 20px 12px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.point-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.point-editor-head .icon-btn {
+  margin-left: auto;
+}
+.point-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.point-editor .input-compact {
+  width: 140px;
+}
+.cell-changed {
+  background: var(--manual-bg);
+  color: var(--manual-text);
+  font-weight: 500;
+}
+.cell-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cell-deleted {
+  font-size: 12px;
+  text-decoration: line-through;
+}
+.cell-button {
+  all: unset;
+  cursor: pointer;
+  display: block;
+  width: 100%;
+  text-align: right;
+  border-radius: 4px;
+}
+.cell-button:hover {
+  background: var(--hover);
+}
+.cell-button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.chart-table .total-col {
+  font-weight: 500;
+}
+.check {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.check input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.textarea {
+  height: auto;
+  min-height: 96px;
+  padding: 10px 12px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.5;
+}
+.comments {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.comments-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.comment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.comment p {
+  margin: 0;
+  line-height: 1.55;
+}
+.comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.comment-meta .icon-btn {
+  margin-left: auto;
+}
+.comment-current {
+  color: var(--accent-ink);
+}
+.comment-preview {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.report-title {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.figure {
+  padding: 12px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.figure-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.figure-caption {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 500;
+  text-align: center;
+}
+.figure-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  max-width: 1100px;
+}
+.figure-text p {
+  margin: 0;
+}
+.figure-note {
+  color: var(--manual-text);
+  font-style: italic;
+}
+.title-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 420px;
+}
+.title-form .input {
+  flex: 1;
 }

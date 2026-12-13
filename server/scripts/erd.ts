@@ -119,6 +119,12 @@ const preset: Record<string, [number, number]> = {
   IndoorTemperature: [2, 2],
   IndicatorResult: [4, 0],
   Co2Emission: [4, 1],
+  // ЛР3: збережені графіки, експертні коментарі і звіти (не пов'язані з даними обліку)
+  SavedChart: [5, 0],
+  ChartType: [5, 1],
+  ExpertComment: [6, 0],
+  ReportFigure: [6, 1],
+  Report: [6, 2],
 };
 const columns: string[][] = [];
 let extraCol = 5;

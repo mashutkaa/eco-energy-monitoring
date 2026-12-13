@@ -16,6 +16,10 @@
 - **IndoorTemperature** - Середньомісячна температура в приміщенні, °C (ЛР2). Температура довкілля - у Temperature
 - **Co2Emission** - Облік викидів CO2 листових підрозділів, т (ЛР2)
 - **IndicatorResult** - Збережені результати розрахунку енергетичних індикаторів (ЛР2)
+- **SavedChart** - Збережений графік: параметри побудови, зміни експерта і коментарі (ЛР3)
+- **ExpertComment** - Експертна оцінка графіка; історія - усі коментарі за датою (ЛР3)
+- **Report** - Звіт з набору графіків (ЛР3)
+- **ReportFigure** - Рисунок звіту: позиція задає номер рисунка (ЛР3)
 
 ```mermaid
 erDiagram
@@ -118,6 +122,33 @@ erDiagram
     Json extra
     DateTime calculatedAt
   }
+  SavedChart {
+    Int id PK
+    ChartType type
+    String title
+    Json params
+    Json overrides
+    DateTime createdAt
+    DateTime updatedAt
+  }
+  ExpertComment {
+    Int id PK
+    Int chartId FK
+    String text
+    DateTime createdAt
+  }
+  Report {
+    Int id PK
+    String title
+    DateTime createdAt
+    DateTime updatedAt
+  }
+  ReportFigure {
+    Int id PK
+    Int reportId FK
+    Int chartId FK
+    Int position
+  }
   Unit ||--o{ Unit : "parentId"
   Enterprise ||--o{ Unit : "enterpriseId"
   Resource ||--o{ Tariff : "resourceId"
@@ -131,4 +162,7 @@ erDiagram
   Unit ||--o{ Co2Emission : "unitId"
   Unit ||--o{ IndicatorResult : "unitId"
   Resource ||--o{ IndicatorResult : "resourceId"
+  SavedChart ||--o{ ExpertComment : "chartId"
+  Report ||--o{ ReportFigure : "reportId"
+  SavedChart ||--o{ ReportFigure : "chartId"
 ```

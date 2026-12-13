@@ -1,6 +1,7 @@
 // Схема БД «Комп'ютерний еко-енергетичний менеджмент».
 // ЛР1: структура підприємства, ресурси, тарифи, споживання (міграція init).
 // ЛР2: дані для енергетичних індикаторів і збережені результати розрахунків (міграція lr2_indicators).
+// ЛР3: збережені графіки, зміни і коментарі експерта, звіти з рисунків (міграція lr3_charts).
 
 generator client {
   provider = "prisma-client-js"
@@ -224,4 +225,62 @@ model IndicatorResult {
 
   @@unique([code, unitId, resourceId, year, month])
   @@index([unitId, year])
+}
+
+/// Вид збереженого графіка (ЛР3)
+enum ChartType {
+  CONSUMPTION_MONTHLY
+  CONSUMPTION_YEARLY
+  CONSUMPTION_BY_UNIT
+  ENERGY_WEATHER
+  COSTS_BY_RESOURCE
+  COSTS_BY_UNIT
+  ENERGY_BALANCE
+}
+
+/// Збережений графік: параметри побудови, зміни експерта і коментарі (ЛР3)
+model SavedChart {
+  id        Int             @id @default(autoincrement())
+  type      ChartType
+  title     String
+  /// unitId, resourceId, from, to, year, mode, units, by, production
+  params    Json
+  /// Зміни експерта: [{ series, x, value | null (видалено), original }]. Дані в Consumption не змінюються
+  overrides Json?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  comments  ExpertComment[]
+  figures   ReportFigure[]
+}
+
+/// Експертна оцінка графіка; історія - усі коментарі за датою (ЛР3)
+model ExpertComment {
+  id        Int        @id @default(autoincrement())
+  chartId   Int
+  text      String
+  createdAt DateTime   @default(now())
+  chart     SavedChart @relation(fields: [chartId], references: [id], onDelete: Cascade)
+
+  @@index([chartId, createdAt])
+}
+
+/// Звіт з набору графіків (ЛР3)
+model Report {
+  id        Int            @id @default(autoincrement())
+  title     String
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  figures   ReportFigure[]
+}
+
+/// Рисунок звіту: позиція задає номер рисунка (ЛР3)
+model ReportFigure {
+  id       Int        @id @default(autoincrement())
+  reportId Int
+  chartId  Int
+  position Int
+  report   Report     @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  chart    SavedChart @relation(fields: [chartId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, position])
 }

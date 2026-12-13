@@ -204,6 +204,153 @@ export interface SeriesResponse {
   values: { year: number; month: number; value: number; manual: boolean }[];
 }
 
+/* ---------------- ЛР3: графіки і звіти ---------------- */
+
+export type ChartType =
+  | 'CONSUMPTION_MONTHLY'
+  | 'CONSUMPTION_YEARLY'
+  | 'CONSUMPTION_BY_UNIT'
+  | 'ENERGY_WEATHER'
+  | 'COSTS_BY_RESOURCE'
+  | 'COSTS_BY_UNIT'
+  | 'ENERGY_BALANCE';
+
+export interface ChartParams {
+  unitId: number;
+  resourceId?: number | 'all' | 'energy';
+  from?: number;
+  to?: number;
+  year?: number;
+  by?: 'unit' | 'resource';
+  units?: 'natural' | 'cost';
+  production?: boolean;
+}
+
+export interface ChartSeries {
+  key: string;
+  name: string;
+  type: 'line' | 'bar';
+  data: (number | null)[];
+  yAxis: number;
+  marks?: boolean;
+}
+
+export interface ChartTableRow {
+  key: string;
+  label: string;
+  cells: (number | null)[];
+  extra?: number | null;
+}
+
+export interface ChartData {
+  type: ChartType;
+  kind: 'line' | 'bar' | 'pie';
+  title: string;
+  categories: string[];
+  axes: { name: string; unit: string; digits: number }[];
+  series: ChartSeries[];
+  shares?: (number | null)[];
+  table: { head: string; columns: string[]; extraLabel?: string; unit: string; digits: number; rows: ChartTableRow[] };
+  messages: Message[];
+  params: ChartParams;
+  resources?: { id: number; name: string; unit: string; kind: ResourceKind }[];
+}
+
+/** Зміна експерта: точка x ряду series; value null - точку видалено. Дані в БД не змінюються. */
+export interface Override {
+  series: string;
+  x: number;
+  value: number | null;
+  original: number | null;
+}
+
+export interface ExpertComment {
+  id: number;
+  chartId: number;
+  text: string;
+  createdAt: string;
+}
+
+export interface SavedChart {
+  id: number;
+  type: ChartType;
+  title: string;
+  params: ChartParams;
+  overrides: Override[] | null;
+  createdAt: string;
+  updatedAt: string;
+  comments: ExpertComment[];
+  lastComment: ExpertComment | null;
+  _count?: { figures: number };
+}
+
+export interface ReportSummary {
+  id: number;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  _count: { figures: number };
+}
+
+export interface ReportFigure {
+  id: number;
+  position: number;
+  chart: SavedChart;
+}
+
+export interface Report {
+  id: number;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  figures: ReportFigure[];
+}
+
+export interface ExportFigure {
+  figureId: number;
+  image: string;
+  width: number;
+  height: number;
+  note: string | null;
+  table: {
+    head: string;
+    columns: string[];
+    extraLabel?: string;
+    unit: string;
+    digits: number;
+    rows: { label: string; cells: { value: number | null; changed?: boolean; original?: number | null }[]; extra?: number | null }[];
+  };
+}
+
+const CHART_SLUG: Record<ChartType, string> = {
+  CONSUMPTION_MONTHLY: 'consumption-monthly',
+  CONSUMPTION_YEARLY: 'consumption-yearly',
+  CONSUMPTION_BY_UNIT: 'consumption-by-unit',
+  ENERGY_WEATHER: 'energy-weather',
+  COSTS_BY_RESOURCE: 'costs-by-resource',
+  COSTS_BY_UNIT: 'costs-by-unit',
+  ENERGY_BALANCE: 'energy-balance',
+};
+
+const query = (p: object) =>
+  new URLSearchParams(Object.entries(p).flatMap(([k, v]) => (v === undefined || v === null ? [] : [[k, String(v)]]))).toString();
+
+/** Завантаження файлу (звіт Word/Excel): відповідь - двійкові дані з іменем у Content-Disposition. */
+async function download(url: string, body: unknown): Promise<{ blob: Blob; name: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, 'Сервер недоступний. Перевірте, чи запущено бекенд.');
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data && typeof data.error === 'string' ? data.error : `Помилка ${res.status}`);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'Zvit';
+  return { blob: await res.blob(), name };
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -286,6 +433,26 @@ export const api = {
   series: (unitId: number, kind: SeriesKind) => request<SeriesResponse>('GET', `/inputs/series?unitId=${unitId}&kind=${kind}`),
   saveSeries: (unitId: number, kind: SeriesKind, items: { year: number; month: number; value: number }[]) =>
     request<{ ok: true; saved: number }>('PUT', '/inputs/series', { unitId, kind, items }),
+
+  chart: (type: ChartType, params: ChartParams) => request<ChartData>('GET', `/charts/${CHART_SLUG[type]}?${query(params)}`),
+  savedCharts: () => request<SavedChart[]>('GET', '/saved-charts'),
+  savedChart: (id: number) => request<SavedChart>('GET', `/saved-charts/${id}`),
+  createChart: (body: { type: ChartType; title: string; params: ChartParams; overrides: Override[] | null }) =>
+    request<SavedChart>('POST', '/saved-charts', body),
+  updateChart: (id: number, body: Partial<{ type: ChartType; title: string; params: ChartParams; overrides: Override[] | null }>) =>
+    request<SavedChart>('PUT', `/saved-charts/${id}`, body),
+  deleteChart: (id: number) => request<void>('DELETE', `/saved-charts/${id}`),
+  addComment: (chartId: number, text: string) => request<ExpertComment>('POST', `/saved-charts/${chartId}/comments`, { text }),
+  deleteComment: (chartId: number, id: number) => request<void>('DELETE', `/saved-charts/${chartId}/comments/${id}`),
+
+  reports: () => request<ReportSummary[]>('GET', '/reports'),
+  report: (id: number) => request<Report>('GET', `/reports/${id}`),
+  createReport: (title: string) => request<ReportSummary>('POST', '/reports', { title }),
+  renameReport: (id: number, title: string) => request<ReportSummary>('PUT', `/reports/${id}`, { title }),
+  addFigure: (reportId: number, chartId: number) => request<Report>('POST', `/reports/${reportId}/figures`, { chartId }),
+  moveFigure: (reportId: number, figureId: number, dir: 'up' | 'down') => request<Report>('POST', `/reports/${reportId}/figures/${figureId}/move`, { dir }),
+  removeFigure: (reportId: number, figureId: number) => request<Report>('DELETE', `/reports/${reportId}/figures/${figureId}`),
+  exportReport: (reportId: number, format: 'docx' | 'xlsx', figures: ExportFigure[]) => download(`/reports/${reportId}/export?format=${format}`, { figures }),
 };
 
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Невідома помилка');
